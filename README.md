@@ -146,13 +146,24 @@ API: `POST /api/backtest` with `{ strategy, params, start_date, end_date, exit_m
 
 ### Seeding historical 1-min data (Hugging Face)
 
-Fastest bootstrap for multi-year history:
+```bash
+pip install duckdb
+python scripts/seed_historical.py --start 2025-11-01 --end 2026-11-14
+```
 
-1. Browse [`xxparthparekhxx/indian-stock-market-minute-data`](https://huggingface.co/datasets/xxparthparekhxx/indian-stock-market-minute-data) (Parquet, ~2022→present, sourced from Upstox; author notes survivorship bias).
-2. Download symbols you care about into `data/historical/` (CSV or Parquet with columns `symbol,ts,open,high,low,close,volume`).
-3. Point the backtester / API `data_path` at that folder.
+This pulls [`xxparthparekhxx/indian-stock-market-minute-data`](https://huggingface.co/datasets/xxparthparekhxx/indian-stock-market-minute-data) (Parquet, 1-min NSE, sourced from Upstox), keeps the universe symbols, converts UTC timestamps to IST, and writes one file per symbol under `data/historical/` (git-ignored).
 
-Keep current with Angel One `getCandleData` (ONE_MINUTE, 30 days/request) or Upstox V3 historical. Broker history is typically **unadjusted** for splits/bonuses.
+```bash
+PYTHONPATH=backend python -m app.backtest.cli \
+  --strategy opening_range_breakout \
+  --params "{}" \
+  --data data/historical \
+  --start 2026-05-14 --end 2026-11-13 \
+  --exit-mode time \
+  --export data/historical/results/trades_time.csv
+```
+
+The Backtest page can run against local history, the sample fixture, or Angel One `getCandleData` when SmartAPI credentials are set. Angel history stays unadjusted for splits/bonuses; the Hugging Face minute set is split/bonus adjusted by its publisher. Results from the seeded run are in `docs/backtest-results.md`.
 
 ## Tests
 

@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { fetchStrategies, runBacktest } from '../api'
+import { fetchBacktestSources, fetchStrategies, runBacktest } from '../api'
 import { EquityCurve } from '../components/EquityCurve'
-import type { BacktestResult, StrategyInfo } from '../types'
+import type { BacktestResult, BacktestSource, StrategyInfo } from '../types'
 
 export function BacktestPage() {
   const [strategies, setStrategies] = useState<StrategyInfo[]>([])
+  const [sources, setSources] = useState<BacktestSource[]>([])
+  const [dataSource, setDataSource] = useState<'local' | 'fixture' | 'angelone'>('local')
   const [strategy, setStrategy] = useState('opening_range_breakout')
-  const [paramsText, setParamsText] = useState('{"volume_lookback_days": 1, "volume_mult": 0.5}')
-  const [start, setStart] = useState('2024-06-03')
-  const [end, setEnd] = useState('2024-06-05')
+  const [paramsText, setParamsText] = useState('{}')
+  const [start, setStart] = useState('2026-05-14')
+  const [end, setEnd] = useState('2026-11-13')
   const [exitMode, setExitMode] = useState<'time' | 'target_stop'>('time')
   const [holdMinutes, setHoldMinutes] = useState(60)
   const [targetPct, setTargetPct] = useState(1)
@@ -20,6 +22,23 @@ export function BacktestPage() {
   useEffect(() => {
     fetchStrategies()
       .then(setStrategies)
+      .catch((e: Error) => setError(e.message))
+    fetchBacktestSources()
+      .then((payload) => {
+        setSources(payload.sources)
+        const local = payload.sources.find((s) => s.id === 'local')
+        if (local?.available) {
+          setDataSource('local')
+          if (local.coverage?.start && local.coverage?.end) {
+            setEnd(local.coverage.end)
+          }
+        } else {
+          setDataSource('fixture')
+          setStart('2024-06-03')
+          setEnd('2024-06-05')
+          setParamsText('{"volume_lookback_days": 1, "volume_mult": 0.5}')
+        }
+      })
       .catch((e: Error) => setError(e.message))
   }, [])
 
@@ -37,6 +56,7 @@ export function BacktestPage() {
         hold_minutes: holdMinutes,
         target_pct: targetPct,
         stop_pct: stopPct,
+        data_source: dataSource,
       })
       setResult(res)
     } catch (e) {
@@ -46,17 +66,42 @@ export function BacktestPage() {
     }
   }
 
+  const shown = result?.trades.slice(0, 500) ?? []
+
   return (
     <div className="page">
       <header className="hero compact">
         <p className="brand">NSE Screener</p>
         <h1>Backtest</h1>
-        <p className="lede">Same Strategy class over historical 1-min candles. Fixture data ships for demo.</p>
+        <p className="lede">
+          Same Strategy class over historical 1-min candles. Local history is the seeded NSE minute set.
+        </p>
       </header>
 
       <div className="layout">
         <div className="panel">
           <h2>Parameters</h2>
+          <label>
+            Data source
+            <select
+              value={dataSource}
+              onChange={(e) => setDataSource(e.target.value as 'local' | 'fixture' | 'angelone')}
+            >
+              {(sources.length
+                ? sources
+                : [
+                    { id: 'local' as const, label: 'Local 1-min history', available: true },
+                    { id: 'fixture' as const, label: 'Sample fixture', available: true },
+                    { id: 'angelone' as const, label: 'Angel One historical', available: false },
+                  ]
+              ).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                  {s.available ? '' : ' (unavailable)'}
+                </option>
+              ))}
+            </select>
+          </label>
           <label>
             Strategy
             <select value={strategy} onChange={(e) => setStrategy(e.target.value)}>
@@ -144,8 +189,23 @@ export function BacktestPage() {
                   <span className="label">Total PnL</span>
                   <strong>{result.total_pnl_pct.toFixed(2)}%</strong>
                 </div>
+                <div>
+                  <span className="label">Avg PnL</span>
+                  <strong>{(result.avg_pnl_pct ?? 0).toFixed(3)}%</strong>
+                </div>
+                <div>
+                  <span className="label">Profit factor</span>
+                  <strong>{result.profit_factor == null ? '—' : result.profit_factor.toFixed(2)}</strong>
+                </div>
+                <div>
+                  <span className="label">Max drawdown</span>
+                  <strong>{(result.max_drawdown_pct ?? 0).toFixed(2)}%</strong>
+                </div>
               </div>
               <EquityCurve points={result.equity_curve} />
+              {result.trade_count > shown.length && (
+                <p className="hint">Showing the first {shown.length} of {result.trade_count} trades.</p>
+              )}
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -159,7 +219,7 @@ export function BacktestPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {result.trades.map((t, i) => (
+                    {shown.map((t, i) => (
                       <tr key={`${t.symbol}-${t.entry_time}-${i}`}>
                         <td className="mono">{t.symbol}</td>
                         <td>

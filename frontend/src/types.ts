@@ -55,4 +55,24 @@ export interface BacktestResult {
   total_pnl_pct: number
   equity_curve: { ts: string | null; equity: number }[]
   trade_count: number
+  avg_pnl_pct?: number
+  profit_factor?: number | null
+  max_drawdown_pct?: number
+  exit_mode?: string
+  skipped_split_sessions?: number
+  symbols?: number
+}
+
+export interface BacktestSource {
+  id: 'local' | 'fixture' | 'angelone'
+  label: string
+  available: boolean
+  path?: string
+  note?: string
+  coverage?: {
+    start?: string
+    end?: string
+    symbols_written?: number
+    rows?: number
+  } | null
 }

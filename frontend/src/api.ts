@@ -1,4 +1,4 @@
-import type { BacktestResult, FeedStatus, ScanPayload, StrategyInfo } from './types'
+import type { BacktestResult, BacktestSource, FeedStatus, ScanPayload, StrategyInfo } from './types'
 
 const API = import.meta.env.VITE_API_BASE ?? ''
 
@@ -42,6 +42,10 @@ export function runBacktest(body: Record<string, unknown>) {
     method: 'POST',
     body: JSON.stringify(body),
   })
+}
+
+export function fetchBacktestSources() {
+  return json<{ sources: BacktestSource[] }>('/api/backtest/sources')
 }
 
 export function wsUrl(): string {

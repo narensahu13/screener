@@ -2,16 +2,31 @@ from __future__ import annotations
 
 import csv
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Iterable, Literal
 from zoneinfo import ZoneInfo
 
+from app.backtest.loaders import flagged_split_sessions, frame_to_candles, iter_symbol_frames
+from app.data.candles import floor_to_minute
 from app.models import BacktestResult, Candle, Side, Signal, TradeResult
 from app.strategies.base import Strategy
+from app.strategies.orb import OpeningRangeBreakout
 from app.strategies.registry import get_strategy
 
 IST = ZoneInfo("Asia/Kolkata")
+
+
+def _ist_date(ts: datetime) -> date:
+    if ts.tzinfo is None:
+        return ts.date()
+    return ts.astimezone(IST).date()
+
+
+def _ist_time(ts: datetime):
+    if ts.tzinfo is None:
+        return ts.time()
+    return ts.astimezone(IST).time()
 
 
 class Backtester:
@@ -45,43 +60,186 @@ class Backtester:
     ) -> BacktestResult:
         trades: list[TradeResult] = []
         signals_per_day: dict[str, int] = defaultdict(int)
-        equity = 0.0
-        equity_curve: list[dict[str, Any]] = [{"ts": None, "equity": 0.0}]
+        skipped = 0
+        symbols_used = 0
 
         for symbol, candles in data.items():
-            if start or end:
-                candles = [
-                    c
-                    for c in candles
-                    if (start is None or c.ts >= start) and (end is None or c.ts <= end)
-                ]
             if not candles:
                 continue
+            symbols_used += 1
+            sym_trades, sym_signals, sym_skipped = self._run_symbol(symbol, candles, start, end)
+            trades.extend(sym_trades)
+            skipped += sym_skipped
+            for day, count in sym_signals.items():
+                signals_per_day[day] += count
 
-            # Evaluate once per session day using candles available up to that day
-            by_day: dict = defaultdict(list)
-            for c in candles:
-                by_day[c.ts.astimezone(IST).date()].append(c)
+        return self._summarize(trades, signals_per_day, start, end, skipped, symbols_used)
 
-            cumulative: list[Candle] = []
-            for day in sorted(by_day.keys()):
-                cumulative.extend(by_day[day])
-                signal = self.strategy.on_candle(symbol, cumulative)
-                if signal is None:
-                    continue
-                if signal.time.astimezone(IST).date() != day:
-                    continue
-                signals_per_day[str(day)] += 1
-                trade = self._simulate_trade(signal, by_day[day])
-                if trade:
-                    trades.append(trade)
-                    equity += trade.pnl_pct
-                    equity_curve.append(
-                        {"ts": trade.exit_time.isoformat(), "equity": round(equity, 4)}
-                    )
+    def run_path(
+        self,
+        path: Path,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        symbols: Iterable[str] | None = None,
+    ) -> BacktestResult:
+        """Backtest a file or directory one symbol at a time."""
+        wanted = set(symbols) if symbols else None
+        trades: list[TradeResult] = []
+        signals_per_day: dict[str, int] = defaultdict(int)
+        skipped = 0
+        symbols_used = 0
+
+        for symbol, frame in iter_symbol_frames(Path(path)):
+            if wanted is not None and symbol not in wanted:
+                continue
+            candles = frame_to_candles(frame).get(symbol, [])
+            if not candles:
+                continue
+            symbols_used += 1
+            sym_trades, sym_signals, sym_skipped = self._run_symbol(symbol, candles, start, end)
+            trades.extend(sym_trades)
+            skipped += sym_skipped
+            for day, count in sym_signals.items():
+                signals_per_day[day] += count
+
+        return self._summarize(trades, signals_per_day, start, end, skipped, symbols_used)
+
+    def _run_symbol(
+        self,
+        symbol: str,
+        candles: list[Candle],
+        start: datetime | None,
+        end: datetime | None,
+    ) -> tuple[list[TradeResult], dict[str, int], int]:
+        candles = sorted(candles, key=lambda c: c.ts)
+        if end is not None:
+            candles = [c for c in candles if c.ts <= end]
+        if not candles:
+            return [], {}, 0
+
+        by_day: dict[date, list[Candle]] = defaultdict(list)
+        for c in candles:
+            by_day[_ist_date(c.ts)].append(c)
+
+        flagged = flagged_split_sessions(candles)
+        start_day = _ist_date(start) if start else None
+        end_day = _ist_date(end) if end else None
+
+        trades: list[TradeResult] = []
+        signals_per_day: dict[str, int] = defaultdict(int)
+        skipped = 0
+        history: list[Candle] = []
+        volume_history: list[Candle] = []
+        trigger_hm = str(self.strategy.params.get("trigger_minute", "09:17"))
+        try:
+            trig_h, trig_m = (int(x) for x in trigger_hm.split(":")[:2])
+        except ValueError:
+            trig_h, trig_m = 9, 17
+
+        for day in sorted(by_day):
+            day_candles = by_day[day]
+            in_window = (start_day is None or day >= start_day) and (end_day is None or day <= end_day)
+            use_compact = isinstance(self.strategy, OpeningRangeBreakout)
+            prior = volume_history if use_compact else history
+            if in_window and day in flagged:
+                skipped += 1
+                history.extend(day_candles)
+                volume_history.extend(
+                    c
+                    for c in day_candles
+                    if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) == (trig_h, trig_m)
+                )
+                continue
+            if not in_window:
+                history.extend(day_candles)
+                volume_history.extend(
+                    c
+                    for c in day_candles
+                    if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) == (trig_h, trig_m)
+                )
+                continue
+
+            signal = self._signal_without_lookahead(symbol, day_candles, prior)
+            history.extend(day_candles)
+            volume_history.extend(
+                c
+                for c in day_candles
+                if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) == (trig_h, trig_m)
+            )
+            if signal is None:
+                continue
+            if _ist_date(signal.time) != day:
+                continue
+            signals_per_day[str(day)] += 1
+            trade = self._simulate_trade(signal, day_candles)
+            if trade:
+                trades.append(trade)
+
+        return trades, dict(signals_per_day), skipped
+
+    def _signal_without_lookahead(
+        self,
+        symbol: str,
+        day_candles: list[Candle],
+        prior: list[Candle],
+    ) -> Signal | None:
+        """Evaluate using only bars available when the signal minute closes."""
+        trigger_hm = None
+        if isinstance(self.strategy, OpeningRangeBreakout) or hasattr(self.strategy, "signal_on_day"):
+            trigger_hm = str(self.strategy.params.get("trigger_minute", "09:17"))
+        elif "trigger_minute" in self.strategy.params:
+            trigger_hm = str(self.strategy.params["trigger_minute"])
+
+        visible_day = day_candles
+        if trigger_hm:
+            hh, mm = (int(x) for x in trigger_hm.split(":")[:2])
+            visible_day = [
+                c
+                for c in day_candles
+                if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) <= (hh, mm)
+            ]
+
+        history = prior + visible_day
+        if isinstance(self.strategy, OpeningRangeBreakout):
+            return self.strategy.signal_on_day(symbol, visible_day, history)
+        return self.strategy.on_candle(symbol, history)
+
+    def _summarize(
+        self,
+        trades: list[TradeResult],
+        signals_per_day: dict[str, int],
+        start: datetime | None,
+        end: datetime | None,
+        skipped: int,
+        symbols_used: int,
+    ) -> BacktestResult:
+        trades = sorted(trades, key=lambda t: (t.exit_time, t.entry_time, t.symbol))
+        equity = 0.0
+        peak = 0.0
+        max_dd = 0.0
+        equity_curve: list[dict[str, Any]] = [{"ts": None, "equity": 0.0}]
+        gross_profit = 0.0
+        gross_loss = 0.0
+        for trade in trades:
+            equity += trade.pnl_pct
+            if trade.pnl_pct > 0:
+                gross_profit += trade.pnl_pct
+            elif trade.pnl_pct < 0:
+                gross_loss += -trade.pnl_pct
+            peak = max(peak, equity)
+            max_dd = max(max_dd, peak - equity)
+            equity_curve.append({"ts": trade.exit_time.isoformat(), "equity": round(equity, 4)})
 
         wins = sum(1 for t in trades if t.pnl_pct > 0)
         hit_rate = (wins / len(trades)) if trades else 0.0
+        avg_pnl = (equity / len(trades)) if trades else 0.0
+        if gross_loss > 0:
+            profit_factor = gross_profit / gross_loss
+        elif gross_profit > 0:
+            profit_factor = None
+        else:
+            profit_factor = 0.0
+
         start_s = start.date().isoformat() if start else ""
         end_s = end.date().isoformat() if end else ""
         if not start_s and trades:
@@ -100,6 +258,12 @@ class Backtester:
             total_pnl_pct=round(equity, 4),
             equity_curve=equity_curve,
             trade_count=len(trades),
+            avg_pnl_pct=round(avg_pnl, 4),
+            profit_factor=round(profit_factor, 4) if profit_factor is not None else None,
+            max_drawdown_pct=round(max_dd, 4),
+            exit_mode=self.exit_mode,
+            skipped_split_sessions=skipped,
+            symbols=symbols_used,
         )
 
     def _simulate_trade(self, signal: Signal, day_candles: list[Candle]) -> TradeResult | None:
@@ -135,17 +299,22 @@ class Backtester:
             )
             for c in after:
                 if side == Side.LONG:
-                    if c.low <= stop:
+                    hit_stop = c.low <= stop
+                    hit_target = c.high >= target
+                    if hit_stop:
+                        # Same-bar ambiguity: count the stop, the worse fill.
                         exit_price, exit_time, reason = stop, c.ts, "stop"
                         break
-                    if c.high >= target:
+                    if hit_target:
                         exit_price, exit_time, reason = target, c.ts, "target"
                         break
                 else:
-                    if c.high >= stop:
+                    hit_stop = c.high >= stop
+                    hit_target = c.low <= target
+                    if hit_stop:
                         exit_price, exit_time, reason = stop, c.ts, "stop"
                         break
-                    if c.low <= target:
+                    if hit_target:
                         exit_price, exit_time, reason = target, c.ts, "target"
                         break
 
@@ -198,3 +367,7 @@ class Backtester:
                     }
                 )
         return path
+
+
+# Imported by callers that previously referenced floor_to_minute via engine internals.
+_ = floor_to_minute

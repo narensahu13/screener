@@ -117,11 +117,14 @@ def same_minute_average_volume(
     """Average volume at the same clock minute over prior N sessions."""
     target = floor_to_minute(target_ts)
     hhmm = (target.hour, target.minute)
+    target_day = target.date()
     volumes: list[float] = []
     seen_dates: set = set()
     for c in reversed(candles):
         cts = floor_to_minute(c.ts)
         if cts >= target:
+            continue
+        if cts.date() >= target_day:
             continue
         if (cts.hour, cts.minute) != hhmm:
             continue

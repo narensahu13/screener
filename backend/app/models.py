@@ -92,6 +92,7 @@ class BacktestRequest(BaseModel):
     target_pct: float = 1.0
     stop_pct: float = 0.5
     data_path: str | None = None
+    data_source: Literal["auto", "local", "fixture", "angelone"] = "auto"
 
 
 class TradeResult(BaseModel):
@@ -116,3 +117,9 @@ class BacktestResult(BaseModel):
     total_pnl_pct: float
     equity_curve: list[dict[str, Any]]
     trade_count: int
+    avg_pnl_pct: float = 0.0
+    profit_factor: float | None = None
+    max_drawdown_pct: float = 0.0
+    exit_mode: str = "time"
+    skipped_split_sessions: int = 0
+    symbols: int = 0
