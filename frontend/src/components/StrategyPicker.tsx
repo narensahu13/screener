@@ -27,22 +27,13 @@ export function StrategyPicker({
 
   return (
     <div className="strategy-picker">
-      <label>
-        Selector
-        <select
-          aria-label="Strategy"
-          size={Math.max(ordered.length, 1)}
-          value={ordered.some((s) => s.name === value) ? value : ordered[0]?.name ?? ''}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          {ordered.map((s) => (
-            <option key={s.name} value={s.name}>
-              {strategyLabel(s.name)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="strategy-choices" role="listbox" aria-label="Strategy choices">
+      <span className="label">Selector</span>
+      {ordered.length > 0 && (
+        <p className="strategy-available">
+          Available strategies: {ordered.map((s) => strategyLabel(s.name)).join(', ')}
+        </p>
+      )}
+      <div className="strategy-choices" role="listbox" aria-label="Strategy">
         {ordered.map((s) => (
           <button
             key={s.name}

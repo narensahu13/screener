@@ -237,10 +237,10 @@ button.ghost {
   margin-bottom: 0.75rem;
 }
 
-.strategy-picker select {
-  width: 100%;
-  min-height: 7.2rem;
-  overflow: hidden;
+.strategy-available {
+  margin: 0 0 0.55rem;
+  color: var(--text);
+  font-size: 0.95rem;
 }
 
 .strategy-choices {
@@ -248,6 +248,11 @@ button.ghost {
   flex-direction: column;
   gap: 0.45rem;
   margin-top: 0.55rem;
+}
+
+button.choice strong {
+  color: var(--text);
+  font-size: 1.05rem;
 }
 
 button.choice {
@@ -267,7 +272,11 @@ button.choice span {
 
 button.choice.selected {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, var(--bg0));
+  background: color-mix(in srgb, var(--accent) 28%, var(--bg0));
+}
+
+button.choice.selected strong {
+  color: #ffffff;
 }
 
 .param-fields {
