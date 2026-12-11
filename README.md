@@ -9,7 +9,7 @@ Live Indian (NSE) stock screener: FastAPI backend + React/Vite UI, Opening Range
   - **`AngelOneSource`** — recommended live path (SmartAPI login + WebSocket V2 + 1-min candles)
   - **`UpstoxSource`** — optional adapter (Analytics Token + REST/WS V3)
   - **`MockSource`** — synthetic accelerated session (no credentials)
-- Strategies: `opening_range_breakout`, example `gap_and_go`; drop a custom `Strategy` subclass into `backend/app/strategies/`
+- Strategies: `opening_range_breakout`, `two_candle_momentum`, example `gap_and_go`; drop a custom `Strategy` subclass into `backend/app/strategies/`
 - Scheduler: first scan at `09:17:05` IST, then every 1-min close until `15:30`; pushes results over WebSocket
 - Backtester: CLI + `/api/backtest` with time or target/stop exits and CSV export
 - Dark-theme UI: live signal table, strategy params, status bar, backtest + equity curve
@@ -125,7 +125,13 @@ ORB defaults (`backend/app/strategies/orb.py`):
 - LONG if 09:17 closes above range high with volume > N-day same-minute average × `volume_mult`
 - SHORT if closes below range low with the same volume filter
 
-Params are editable in the UI (JSON) or via `POST /api/strategy`.
+Two-candle momentum defaults (`backend/app/strategies/two_candle_momentum.py`):
+
+- LONG if the 09:15 candle closes green, the 09:16 close is above the 09:15 close, and 09:16 volume is greater than 09:15 volume × `min_volume_ratio`
+- SHORT is the mirror (09:15 red, 09:16 close below 09:15 close, same volume expansion)
+- The signal is known at the 09:16 close. Default `entry_mode` is `next_open` (09:17 open). `require_green_red` can be turned off.
+
+Params are editable in the UI (JSON) or via `POST /api/strategy`. Backtest results for this strategy are in `docs/backtest-two-candle.md`.
 
 Custom strategy: copy `gap_and_go.py`, subclass `Strategy`, set `name` / `default_params`, implement `on_candle`. Files in `backend/app/strategies/` auto-register on startup.
 

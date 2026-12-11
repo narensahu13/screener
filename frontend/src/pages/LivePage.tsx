@@ -12,7 +12,7 @@ export function LivePage() {
         <p className="brand">NSE Screener</p>
         <h1>Live scan</h1>
         <p className="lede">
-          Opening-range and custom strategies on ~250 NSE cash names. Updates push over WebSocket.
+          Opening-range, two-candle momentum, and custom strategies on ~250 NSE cash names. Updates push over WebSocket.
         </p>
       </header>
       <StatusBar status={status} wsConnected={connected} strategy={strategy} />

@@ -9,12 +9,14 @@ from typing import Any, Type
 from app.strategies.base import Strategy
 from app.strategies.gap_and_go import GapAndGo
 from app.strategies.orb import OpeningRangeBreakout
+from app.strategies.two_candle_momentum import TwoCandleMomentum
 
 logger = logging.getLogger(__name__)
 
 _REGISTRY: dict[str, Type[Strategy]] = {
     OpeningRangeBreakout.name: OpeningRangeBreakout,
     GapAndGo.name: GapAndGo,
+    TwoCandleMomentum.name: TwoCandleMomentum,
 }
 
 
@@ -44,7 +46,14 @@ def load_custom_strategies(directory: Path | None = None) -> int:
     Bundled modules are skipped.
     """
     directory = directory or Path(__file__).resolve().parent
-    bundled = {"base.py", "registry.py", "orb.py", "gap_and_go.py", "__init__.py"}
+    bundled = {
+        "base.py",
+        "registry.py",
+        "orb.py",
+        "gap_and_go.py",
+        "two_candle_momentum.py",
+        "__init__.py",
+    }
     loaded = 0
     for path in sorted(directory.glob("*.py")):
         if path.name in bundled:

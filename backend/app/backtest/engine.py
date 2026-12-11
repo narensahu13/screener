@@ -140,32 +140,42 @@ class Backtester:
             day_candles = by_day[day]
             in_window = (start_day is None or day >= start_day) and (end_day is None or day <= end_day)
             use_compact = isinstance(self.strategy, OpeningRangeBreakout)
-            prior = volume_history if use_compact else history
+            if not getattr(self.strategy, "needs_history", True):
+                prior = []
+            else:
+                prior = volume_history if use_compact else history
+            keep_history = getattr(self.strategy, "needs_history", True)
             if in_window and day in flagged:
                 skipped += 1
-                history.extend(day_candles)
-                volume_history.extend(
-                    c
-                    for c in day_candles
-                    if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) == (trig_h, trig_m)
-                )
+                if keep_history:
+                    history.extend(day_candles)
+                    volume_history.extend(
+                        c
+                        for c in day_candles
+                        if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) == (trig_h, trig_m)
+                    )
                 continue
             if not in_window:
-                history.extend(day_candles)
-                volume_history.extend(
-                    c
-                    for c in day_candles
-                    if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) == (trig_h, trig_m)
-                )
+                if keep_history:
+                    history.extend(day_candles)
+                    volume_history.extend(
+                        c
+                        for c in day_candles
+                        if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) == (trig_h, trig_m)
+                    )
                 continue
 
             signal = self._signal_without_lookahead(symbol, day_candles, prior)
-            history.extend(day_candles)
-            volume_history.extend(
-                c
-                for c in day_candles
-                if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) == (trig_h, trig_m)
-            )
+            if keep_history:
+                history.extend(day_candles)
+                volume_history.extend(
+                    c
+                    for c in day_candles
+                    if (_ist_time(c.ts).hour, _ist_time(c.ts).minute) == (trig_h, trig_m)
+                )
+            if signal is None:
+                continue
+            signal = self.strategy.prepare_entry(signal, day_candles)
             if signal is None:
                 continue
             if _ist_date(signal.time) != day:
@@ -201,6 +211,9 @@ class Backtester:
 
         history = prior + visible_day
         if isinstance(self.strategy, OpeningRangeBreakout):
+            return self.strategy.signal_on_day(symbol, visible_day, history)
+        signal_on_day = getattr(type(self.strategy), "signal_on_day", None)
+        if callable(signal_on_day):
             return self.strategy.signal_on_day(symbol, visible_day, history)
         return self.strategy.on_candle(symbol, history)
 
@@ -269,7 +282,11 @@ class Backtester:
     def _simulate_trade(self, signal: Signal, day_candles: list[Candle]) -> TradeResult | None:
         entry = signal.trigger_price
         entry_time = signal.time
-        after = [c for c in day_candles if c.ts > entry_time]
+        include_entry_bar = bool(signal.meta.get("include_entry_bar"))
+        if include_entry_bar:
+            after = [c for c in day_candles if c.ts >= entry_time]
+        else:
+            after = [c for c in day_candles if c.ts > entry_time]
         if not after:
             return None
 

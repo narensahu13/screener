@@ -8,7 +8,21 @@ export function BacktestPage() {
   const [sources, setSources] = useState<BacktestSource[]>([])
   const [dataSource, setDataSource] = useState<'local' | 'fixture' | 'angelone'>('local')
   const [strategy, setStrategy] = useState('opening_range_breakout')
-  const [paramsText, setParamsText] = useState('{}')
+  const [paramsText, setParamsText] = useState(
+    JSON.stringify(
+      {
+        range_start: '09:15',
+        range_end: '09:16',
+        trigger_minute: '09:17',
+        volume_lookback_days: 5,
+        volume_mult: 1.0,
+        allow_long: true,
+        allow_short: true,
+      },
+      null,
+      2,
+    ),
+  )
   const [start, setStart] = useState('2026-05-14')
   const [end, setEnd] = useState('2026-11-13')
   const [exitMode, setExitMode] = useState<'time' | 'target_stop'>('time')
@@ -21,7 +35,18 @@ export function BacktestPage() {
 
   useEffect(() => {
     fetchStrategies()
-      .then(setStrategies)
+      .then((list) => {
+        setStrategies(list)
+        const current = list.find((s) => s.name === 'opening_range_breakout') || list[0]
+        if (current) {
+          setStrategy(current.name)
+          setParamsText((prev) =>
+            prev.includes('volume_lookback_days')
+              ? JSON.stringify(current.defaults, null, 2)
+              : prev,
+          )
+        }
+      })
       .catch((e: Error) => setError(e.message))
     fetchBacktestSources()
       .then((payload) => {
@@ -104,7 +129,15 @@ export function BacktestPage() {
           </label>
           <label>
             Strategy
-            <select value={strategy} onChange={(e) => setStrategy(e.target.value)}>
+            <select
+              value={strategy}
+              onChange={(e) => {
+                const next = e.target.value
+                setStrategy(next)
+                const found = strategies.find((s) => s.name === next)
+                if (found) setParamsText(JSON.stringify(found.defaults, null, 2))
+              }}
+            >
               {strategies.map((s) => (
                 <option key={s.name} value={s.name}>
                   {s.name}
