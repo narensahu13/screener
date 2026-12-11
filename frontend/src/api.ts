@@ -19,7 +19,7 @@ export function fetchStatus() {
 }
 
 export function fetchStrategies() {
-  return json<StrategyInfo[]>('/api/strategies')
+  return json<StrategyInfo[]>('/api/strategies', { cache: 'no-store' })
 }
 
 export function fetchSignals() {

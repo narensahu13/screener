@@ -27,8 +27,22 @@ export function StrategyPicker({
 
   return (
     <div className="strategy-picker">
-      <span className="label">Selector</span>
-      <div className="strategy-choices" role="listbox" aria-label="Strategy">
+      <label>
+        Selector
+        <select
+          aria-label="Strategy"
+          size={Math.max(ordered.length, 1)}
+          value={ordered.some((s) => s.name === value) ? value : ordered[0]?.name ?? ''}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          {ordered.map((s) => (
+            <option key={s.name} value={s.name}>
+              {strategyLabel(s.name)} ({s.name})
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="strategy-choices" role="listbox" aria-label="Strategy choices">
         {ordered.map((s) => (
           <button
             key={s.name}
@@ -43,6 +57,14 @@ export function StrategyPicker({
           </button>
         ))}
       </div>
+      {strategies.length > 0 && (
+        <p className="hint">
+          {strategies.length} strategies loaded
+          {strategies.some((s) => s.name === 'two_candle_momentum')
+            ? ', including Two-candle momentum'
+            : ''}
+        </p>
+      )}
       {!strategies.length && <p className="hint">Loading strategies…</p>}
     </div>
   )

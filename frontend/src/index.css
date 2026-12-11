@@ -237,10 +237,16 @@ button.ghost {
   margin-bottom: 0.75rem;
 }
 
+.strategy-picker select {
+  width: 100%;
+  min-height: 6.5rem;
+}
+
 .strategy-choices {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  margin-top: 0.55rem;
 }
 
 button.choice {
