@@ -140,7 +140,7 @@ a {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(260px, 320px) 1fr;
+  grid-template-columns: minmax(280px, 360px) 1fr;
   gap: 1rem;
 }
 
@@ -239,7 +239,8 @@ button.ghost {
 
 .strategy-picker select {
   width: 100%;
-  min-height: 6.5rem;
+  min-height: 7.2rem;
+  overflow: hidden;
 }
 
 .strategy-choices {

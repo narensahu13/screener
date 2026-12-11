@@ -37,7 +37,7 @@ export function StrategyPicker({
         >
           {ordered.map((s) => (
             <option key={s.name} value={s.name}>
-              {strategyLabel(s.name)} ({s.name})
+              {strategyLabel(s.name)}
             </option>
           ))}
         </select>
