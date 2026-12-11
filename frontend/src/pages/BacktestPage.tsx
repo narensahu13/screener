@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fetchBacktestSources, fetchStrategies, runBacktest } from '../api'
 import { EquityCurve } from '../components/EquityCurve'
+import { StrategyParams } from '../components/StrategyParams'
 import type { BacktestResult, BacktestSource, StrategyInfo } from '../types'
 
 export function BacktestPage() {
@@ -92,6 +93,11 @@ export function BacktestPage() {
   }
 
   const shown = result?.trades.slice(0, 500) ?? []
+  const net = (cost: number) =>
+    result ? result.trades.reduce((sum, t) => sum + t.pnl_pct - cost, 0) : 0
+  const longs = result?.trades.filter((t) => t.side === 'LONG') ?? []
+  const shorts = result?.trades.filter((t) => t.side === 'SHORT') ?? []
+  const sidePnl = (rows: { pnl_pct: number }[]) => rows.reduce((sum, t) => sum + t.pnl_pct, 0)
 
   return (
     <div className="page">
@@ -194,6 +200,12 @@ export function BacktestPage() {
               </label>
             </>
           )}
+          <StrategyParams
+            strategy={strategy}
+            strategies={strategies}
+            paramsText={paramsText}
+            onChange={setParamsText}
+          />
           <label>
             Strategy params
             <textarea rows={8} value={paramsText} onChange={(e) => setParamsText(e.target.value)} />
@@ -234,6 +246,32 @@ export function BacktestPage() {
                   <span className="label">Max drawdown</span>
                   <strong>{(result.max_drawdown_pct ?? 0).toFixed(2)}%</strong>
                 </div>
+                <div>
+                  <span className="label">Strategy</span>
+                  <strong className="strategy-name">{result.strategy}</strong>
+                </div>
+                <div>
+                  <span className="label">Long / short</span>
+                  <strong>
+                    {longs.length} / {shorts.length}
+                  </strong>
+                </div>
+                <div>
+                  <span className="label">Long PnL</span>
+                  <strong>{sidePnl(longs).toFixed(2)}%</strong>
+                </div>
+                <div>
+                  <span className="label">Short PnL</span>
+                  <strong>{sidePnl(shorts).toFixed(2)}%</strong>
+                </div>
+                <div>
+                  <span className="label">Net 0.05%</span>
+                  <strong>{net(0.05).toFixed(2)}%</strong>
+                </div>
+                <div>
+                  <span className="label">Net 0.10%</span>
+                  <strong>{net(0.1).toFixed(2)}%</strong>
+                </div>
               </div>
               <EquityCurve points={result.equity_curve} />
               {result.trade_count > shown.length && (
@@ -245,6 +283,7 @@ export function BacktestPage() {
                     <tr>
                       <th>Symbol</th>
                       <th>Side</th>
+                      <th>Entry time</th>
                       <th>Entry</th>
                       <th>Exit</th>
                       <th>PnL %</th>
@@ -257,6 +296,12 @@ export function BacktestPage() {
                         <td className="mono">{t.symbol}</td>
                         <td>
                           <span className={`side ${t.side.toLowerCase()}`}>{t.side}</span>
+                        </td>
+                        <td>
+                          {new Date(t.entry_time).toLocaleString('en-IN', {
+                            timeZone: 'Asia/Kolkata',
+                            hour12: false,
+                          })}
                         </td>
                         <td>{t.entry_price.toFixed(2)}</td>
                         <td>{t.exit_price.toFixed(2)}</td>

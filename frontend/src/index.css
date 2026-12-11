@@ -233,6 +233,20 @@ button.ghost {
   flex-wrap: wrap;
 }
 
+.param-fields {
+  margin-bottom: 0.5rem;
+}
+
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+label.check input {
+  width: auto;
+}
+
 .hint {
   color: var(--muted);
   font-size: 0.85rem;
@@ -314,6 +328,11 @@ th {
 .stats strong {
   font-family: var(--font-display);
   font-size: 1.4rem;
+}
+
+.stats strong.strategy-name {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
 }
 
 .equity {

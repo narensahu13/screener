@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fetchStrategies, runScan, setStrategy } from '../api'
 import type { StrategyInfo } from '../types'
+import { StrategyParams } from './StrategyParams'
 
 export function StrategyForm({ onApplied }: { onApplied?: (name: string) => void }) {
   const [strategies, setStrategies] = useState<StrategyInfo[]>([])
@@ -69,6 +70,12 @@ export function StrategyForm({ onApplied }: { onApplied?: (name: string) => void
           ))}
         </select>
       </label>
+      <StrategyParams
+        strategy={name}
+        strategies={strategies}
+        paramsText={paramsText}
+        onChange={setParamsText}
+      />
       <label>
         Params (JSON / YAML-compatible keys)
         <textarea value={paramsText} onChange={(e) => setParamsText(e.target.value)} rows={10} />
