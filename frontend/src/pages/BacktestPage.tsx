@@ -2,21 +2,24 @@ import { useEffect, useState } from 'react'
 import { fetchBacktestSources, fetchStrategies, runBacktest } from '../api'
 import { EquityCurve } from '../components/EquityCurve'
 import { StrategyParams } from '../components/StrategyParams'
+import { StrategyPicker } from '../components/StrategyPicker'
 import type { BacktestResult, BacktestSource, StrategyInfo } from '../types'
 
 export function BacktestPage() {
   const [strategies, setStrategies] = useState<StrategyInfo[]>([])
   const [sources, setSources] = useState<BacktestSource[]>([])
   const [dataSource, setDataSource] = useState<'local' | 'fixture' | 'angelone'>('local')
-  const [strategy, setStrategy] = useState('opening_range_breakout')
+  const [strategy, setStrategy] = useState('two_candle_momentum')
   const [paramsText, setParamsText] = useState(
     JSON.stringify(
       {
-        range_start: '09:15',
-        range_end: '09:16',
-        trigger_minute: '09:17',
-        volume_lookback_days: 5,
-        volume_mult: 1.0,
+        first_minute: '09:15',
+        second_minute: '09:16',
+        entry_minute: '09:17',
+        trigger_minute: '09:16',
+        require_green_red: true,
+        min_volume_ratio: 1.0,
+        entry_mode: 'next_open',
         allow_long: true,
         allow_short: true,
       },
@@ -38,14 +41,10 @@ export function BacktestPage() {
     fetchStrategies()
       .then((list) => {
         setStrategies(list)
-        const current = list.find((s) => s.name === 'opening_range_breakout') || list[0]
+        const current = list.find((s) => s.name === 'two_candle_momentum') || list[0]
         if (current) {
           setStrategy(current.name)
-          setParamsText((prev) =>
-            prev.includes('volume_lookback_days')
-              ? JSON.stringify(current.defaults, null, 2)
-              : prev,
-          )
+          setParamsText(JSON.stringify(current.defaults, null, 2))
         }
       })
       .catch((e: Error) => setError(e.message))
@@ -133,24 +132,15 @@ export function BacktestPage() {
               ))}
             </select>
           </label>
-          <label>
-            Strategy
-            <select
-              value={strategy}
-              onChange={(e) => {
-                const next = e.target.value
-                setStrategy(next)
-                const found = strategies.find((s) => s.name === next)
-                if (found) setParamsText(JSON.stringify(found.defaults, null, 2))
-              }}
-            >
-              {strategies.map((s) => (
-                <option key={s.name} value={s.name}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <StrategyPicker
+            strategies={strategies}
+            value={strategy}
+            onChange={(next) => {
+              setStrategy(next)
+              const found = strategies.find((s) => s.name === next)
+              if (found) setParamsText(JSON.stringify(found.defaults, null, 2))
+            }}
+          />
           <label>
             Start
             <input type="date" value={start} onChange={(e) => setStart(e.target.value)} />

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { fetchStrategies, runScan, setStrategy } from '../api'
 import type { StrategyInfo } from '../types'
 import { StrategyParams } from './StrategyParams'
+import { StrategyPicker } from './StrategyPicker'
 
 export function StrategyForm({ onApplied }: { onApplied?: (name: string) => void }) {
   const [strategies, setStrategies] = useState<StrategyInfo[]>([])
@@ -14,10 +15,11 @@ export function StrategyForm({ onApplied }: { onApplied?: (name: string) => void
     fetchStrategies()
       .then((list) => {
         setStrategies(list)
-        const first = list.find((s) => s.name === 'opening_range_breakout') || list[0]
+        const first = list.find((s) => s.name === 'two_candle_momentum') || list[0]
         if (first) {
           setName(first.name)
           setParamsText(JSON.stringify(first.defaults, null, 2))
+          void setStrategy(first.name, first.defaults).catch(() => undefined)
         }
       })
       .catch((e: Error) => setMsg(e.message))
@@ -60,16 +62,7 @@ export function StrategyForm({ onApplied }: { onApplied?: (name: string) => void
   return (
     <div className="panel">
       <h2>Strategy</h2>
-      <label>
-        Selector
-        <select value={name} onChange={(e) => onSelect(e.target.value)}>
-          {strategies.map((s) => (
-            <option key={s.name} value={s.name}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <StrategyPicker strategies={strategies} value={name} onChange={onSelect} />
       <StrategyParams
         strategy={name}
         strategies={strategies}

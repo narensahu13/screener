@@ -233,6 +233,36 @@ button.ghost {
   flex-wrap: wrap;
 }
 
+.strategy-picker {
+  margin-bottom: 0.75rem;
+}
+
+.strategy-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+button.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  text-align: left;
+  background: var(--bg0);
+}
+
+button.choice span {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+button.choice.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg0));
+}
+
 .param-fields {
   margin-bottom: 0.5rem;
 }
