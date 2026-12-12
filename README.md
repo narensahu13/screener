@@ -16,6 +16,19 @@ Live Indian (NSE) stock screener: FastAPI backend + React/Vite UI, Opening Range
 
 ## Quick start (mock mode)
 
+### Windows one-click restart
+
+Double-click `run-screener.bat` (or run it from a terminal). Each click:
+
+1. Stops anything already on ports `8000` and `5173`
+2. Creates `.venv` / installs deps on first run
+3. Starts the FastAPI backend and Vite UI in two windows
+4. Opens http://127.0.0.1:5173/
+
+Uses `DATA_SOURCE=mock` from `.env` until you add Angel One credentials. There is no free live NSE broker feed without an account; mock is the free local feed. Seeded files under `data/historical` power the Backtest page without credentials.
+
+### Manual
+
 ```bash
 # Python 3.11+
 py -3.12 -m venv .venv

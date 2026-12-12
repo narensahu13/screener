@@ -89,16 +89,46 @@ class MarketDataSource(abc.ABC):
     ) -> list[Candle]: ...
 
 
+def _has_angelone_creds(settings: Settings) -> bool:
+    return bool(
+        settings.angel_api_key
+        and settings.angel_client_code
+        and settings.angel_password
+        and settings.angel_totp_secret
+    )
+
+
+def _has_upstox_creds(settings: Settings) -> bool:
+    return bool(settings.upstox_access_token)
+
+
 def create_data_source(settings: Settings | None = None) -> MarketDataSource:
+    """Build the configured source, falling back to mock when live creds are missing."""
+    import logging
+
     settings = settings or get_settings()
+    log = logging.getLogger("screener.data")
+
     if settings.data_source == "angelone":
-        from app.data.angelone import AngelOneSource
+        if _has_angelone_creds(settings):
+            from app.data.angelone import AngelOneSource
 
-        return AngelOneSource(settings)
+            return AngelOneSource(settings)
+        log.warning(
+            "DATA_SOURCE=angelone but Angel One credentials are incomplete; using mock. "
+            "Fill ANGEL_API_KEY, ANGEL_CLIENT_CODE, ANGEL_PASSWORD, and ANGEL_TOTP_SECRET in .env."
+        )
+
     if settings.data_source == "upstox":
-        from app.data.upstox import UpstoxSource
+        if _has_upstox_creds(settings):
+            from app.data.upstox import UpstoxSource
 
-        return UpstoxSource(settings)
+            return UpstoxSource(settings)
+        log.warning(
+            "DATA_SOURCE=upstox but UPSTOX_ACCESS_TOKEN is empty; using mock. "
+            "Set the Analytics Token in .env when you have one."
+        )
+
     from app.data.mock import MockSource
 
     return MockSource(settings)
